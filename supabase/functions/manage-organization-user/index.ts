@@ -9,6 +9,15 @@ const corsHeaders = {
 
 const allowedRoles = new Set(['manager', 'cashier', 'stock_manager', 'accountant', 'viewer'])
 
+function toOrigin(value: string): string | null {
+  if (!value) return null
+  try {
+    return new URL(value).origin
+  } catch {
+    return null
+  }
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (request.method !== 'POST') {
@@ -38,8 +47,14 @@ Deno.serve(async request => {
     const redirectTo = String(body.redirectTo || '').trim()
     if (!email || !fullName || !organizationId || !redirectTo || !allowedRoles.has(role)) throw new Error('INVALID_INPUT')
 
-    const allowedRedirectOrigin = Deno.env.get('INVITE_REDIRECT_ORIGIN')
-    if (!allowedRedirectOrigin || new URL(redirectTo).origin !== new URL(allowedRedirectOrigin).origin) {
+    // INVITE_REDIRECT_ORIGIN accepts a comma-separated list, e.g.
+    // "https://w2001-rf.github.io,http://localhost:5173"
+    const allowedRedirectOrigins = (Deno.env.get('INVITE_REDIRECT_ORIGIN') || '')
+      .split(',')
+      .map(value => toOrigin(value.trim()))
+      .filter((origin): origin is string => origin !== null)
+    const redirectOrigin = toOrigin(redirectTo)
+    if (!redirectOrigin || !allowedRedirectOrigins.includes(redirectOrigin)) {
       throw new Error('INVALID_REDIRECT_URL')
     }
 
